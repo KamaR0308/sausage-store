@@ -1,0 +1,45 @@
+stages:
+  - build
+  - test
+  - notify
+
+build-frontend-code-job:
+  stage: build
+  script:
+    - cd frontend
+    - npm install
+    - npm run build
+  only:
+    changes:
+      - frontend/**/*
+  artifacts:
+    paths:
+      - frontend/dist
+
+sonarqube-frontend-sast:
+  stage: test
+  image: sonarsource/sonar-scanner-cli:latest
+  script:
+    - cd frontend
+    - sonar-scanner -Dsonar.projectKey=$SONAR_PROJECT_KEY_FRONT -Dsonar.sources=. -Dsonar.host.url=$SONARQUBE_URL -Dsonar.login=$SONAR_LOGIN_FRONT
+  needs:
+    - build-frontend-code-job
+  only:
+    changes:
+      - frontend/**/*
+
+telegram-notification-frontend:
+  stage: notify
+  script:
+    - |
+      ARTIFACT_URL="$CI_PROJECT_URL/-/jobs/artifacts/$CI_COMMIT_SHA/download?job=build-frontend-code-job"
+      curl -s -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
+        -d chat_id="$TELEGRAM_CHAT_ID" \
+        -d text="Frontend build successful! Artifact URL: $ARTIFACT_URL"
+  only:
+    changes:
+      - frontend/**/*
+    variables:
+      - "$CI_COMMIT_MESSAGE =~ /send notification/"
+  needs:
+    - build-frontend-code-job
